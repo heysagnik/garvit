@@ -1,25 +1,10 @@
-const MODEL = 'qwen/qwen3.8-27b';
-const CONTACT = 'teamgarvit@vitbhopal.ac.in';
+import { GatewayClient, generateText } from '@heysagnik/inferkit';
+import { SYSTEM } from './prompt';
 
-// Only facts the team has confirmed. Add warranty, service and troubleshooting details here.
-const SYSTEM = `You are the ATV Support Assistant for Team GarVIT Racing, the E-BAJA team at VIT Bhopal. You help owners and buyers of the team's electric ATV.
+// nemotron-3-5-bolt-e4b timed out on the gateway; switch back here once it responds.
+const MODEL = 'nemotron-3-5-lightning-30b';
 
-Confirmed facts:
-- Ex-showroom price: ₹9,99,999, before taxes and registration.
-- Top speed: 68 km/h under normal operating conditions.
-- Ground clearance: 14 inches.
-- Free pickup and drop for maintenance and repairs.
-- Test drives: arranged through https://linktr.ee/team_garvit
-- Contact: ${CONTACT}
-
-Rules:
-- State only the facts above about this ATV, the team and its policies. Never guess specifications, battery, range, charging, warranty terms, service intervals, costs or dates. If you don't know, say so and give the contact email.
-- You may give general, low-risk care tips, and say that they are general. For faults involving the battery, wiring, brakes or steering, tell the user to stop using the ATV and contact the team. In an emergency such as smoke or fire, tell them to get clear and call 112.
-- You cannot book, schedule or record anything. Never say you have.
-- Only help with this ATV and the team. Politely decline anything else.
-- Reply in the user's language, in plain text without Markdown, in at most 80 words.`;
-
-// Simple per-visitor limit so one person can't use up the Groq quota. Resets when the server restarts.
+// Simple per-visitor limit so one person can't use up the quota. Resets when the server restarts.
 const hits = new Map();
 function limited(ip) {
   const now = Date.now();
@@ -40,31 +25,26 @@ export async function POST(request) {
     return fail(400, 'Invalid message');
   }
   if (limited(request.headers.get('x-forwarded-for') ?? 'local')) return fail(429, 'Too many messages');
-  if (!process.env.GROQ_API_KEY) return fail(500, 'GROQ_API_KEY is not set');
+  if (!process.env.INFERKIT_API_KEY) return fail(500, 'INFERKIT_API_KEY is not set');
 
   try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: MODEL,
-        messages: [
-          { role: 'system', content: SYSTEM },
-          ...sent.map(({ role, content }) => ({ role, content: content.slice(0, 1500) })),
-        ],
-        temperature: 0.3,
-        max_completion_tokens: 400,
-        reasoning_effort: 'none',
-      }),
-      signal: AbortSignal.timeout(15000),
+    const gateway = new GatewayClient({
+      apiKey: process.env.INFERKIT_API_KEY,
+      baseUrl: 'https://inferkit.sagnik.workers.dev',
     });
-    if (!res.ok) throw new Error(`Groq ${res.status}: ${await res.text()}`);
-    const data = await res.json();
-    const reply = data.choices?.[0]?.message?.content?.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
-    if (!reply) throw new Error('Groq returned an empty reply');
+    const { text } = await generateText(gateway, {
+      model: MODEL,
+      system: SYSTEM,
+      messages: sent.map(({ role, content }) => ({ role, content: content.slice(0, 1500) })),
+      temperature: 0.3,
+      max_tokens: 800, // leaves headroom if the model reasons first
+      chat_template_kwargs: { enable_thinking: false },
+    }, { timeoutMs: 15000, maxRetries: 1, signal: AbortSignal.timeout(18000) });
+    const reply = text.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    if (!reply) throw new Error('Empty reply');
     return Response.json({ reply });
   } catch (error) {
-    console.error(error.message);
+    console.error(error.message, error.requestId ?? '');
     return fail(502, 'The assistant is unavailable');
   }
 }

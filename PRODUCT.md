@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Next.js (App Router, React, plain CSS), chosen by the user. Routes: / (landing page with chat), /chat (QR target), /embed (widget), /api/chat (Groq, qwen/qwen3.8-27b, single system prompt in app/api/chat/route.js; key in .env.local, server-side only).
+Next.js (App Router, React, plain CSS), chosen by the user. Routes: / (landing page with chat), /chat (QR target), /embed (widget), /api/chat (Inferkit gateway, nemotron-3-5-lightning-30b; system prompt in app/api/chat/prompt.js; INFERKIT_API_KEY in .env.local, server-side only).
 
 ## Users
 
