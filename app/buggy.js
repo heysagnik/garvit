@@ -123,12 +123,16 @@ export function buildBuggy() {
     parent.add(mesh);
     return mesh;
   };
+  // identical parts share one geometry: far less to build
+  const cache = new Map();
+  const shared = (key, make) => cache.get(key) ?? cache.set(key, make()).get(key);
+  const ball = r => shared(`ball${r}`, () => new THREE.SphereGeometry(r, 10, 6));
   const tube = (a, b, r = 0.033, material = frame) => {
     const dir = b.clone().sub(a);
     const mesh = add(new THREE.CylinderGeometry(r, r, dir.length(), 14), material, a.clone().add(b).multiplyScalar(0.5));
     mesh.quaternion.setFromUnitVectors(V(0, 1), dir.normalize());
-    add(new THREE.SphereGeometry(r, 12, 8), material, a);
-    add(new THREE.SphereGeometry(r, 12, 8), material, b);
+    add(ball(r), material, a);
+    add(ball(r), material, b);
   };
   const path = (points, material, r) => points.slice(1).forEach((p, i) => tube(points[i], p, r, material));
   // white foam padding over part of a tube
@@ -146,7 +150,7 @@ export function buildBuggy() {
     const centre = corners.reduce((sum, p) => sum.add(p), new THREE.Vector3()).multiplyScalar(0.25);
     for (const corner of corners) {
       for (const side of [1, -1]) {
-        const screw = add(new THREE.CylinderGeometry(0.012, 0.012, 0.008, 8), steel,
+        const screw = add(shared('screw', () => new THREE.CylinderGeometry(0.012, 0.012, 0.008, 8)), steel,
           corner.clone().lerp(centre, 0.09).addScaledVector(normal, 0.006 * side));
         screw.quaternion.setFromUnitVectors(V(0, 1), normal);
         screw.userData.skin = true;
@@ -241,7 +245,7 @@ export function buildBuggy() {
   // one arrow-shaped tread block, shared by every tyre
   const block = new THREE.Shape([[-0.045, -0.014], [0, 0.008], [0.045, -0.014], [0.045, 0.012], [0, 0.034], [-0.045, 0.012]]
     .map(([x, y]) => new THREE.Vector2(x, y)));
-  const tread = new THREE.ExtrudeGeometry(block, { depth: 0.022, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 2 });
+  const tread = new THREE.ExtrudeGeometry(block, { depth: 0.022, bevelThickness: 0.006, bevelSize: 0.005, bevelSegments: 1 });
   tread.translate(0, -0.01, -0.011);
 
   for (const x of [1.0, -0.98]) {
@@ -262,7 +266,7 @@ export function buildBuggy() {
           // lug frame: x across the tyre, y around it, z outwards
           lug.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(
             V(0, 0, half), V(-Math.sin(a) * half, Math.cos(a) * half), radial));
-          const shoulder = add(new RoundedBoxGeometry(0.05, 0.075, 0.022, 2, 0.008), rubber,
+          const shoulder = add(shared('shoulder', () => new RoundedBoxGeometry(0.05, 0.075, 0.022, 1, 0.008)), rubber,
             radial.clone().multiplyScalar(0.375).setZ(half * 0.137), wheel);
           shoulder.rotation.z = a;
         }
@@ -322,9 +326,11 @@ export function buildBuggy() {
   // one mesh per material: far fewer draw calls for the shadow and occlusion passes
   car.updateMatrixWorld(true);
   const groups = new Map();
+  const flat = new Map();
   car.traverse(o => {
     if (!o.isMesh) return;
-    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    if (!flat.has(o.geometry)) flat.set(o.geometry, o.geometry.index ? o.geometry.toNonIndexed() : o.geometry);
+    const g = flat.get(o.geometry).clone();
     g.applyMatrix4(o.matrixWorld);
     if (!groups.has(o.material)) groups.set(o.material, []);
     groups.get(o.material).push(g);

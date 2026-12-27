@@ -30,6 +30,9 @@ export default function Stage() {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = true;
+    // nothing that casts a shadow ever moves (only the camera does), so draw the shadow map once
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
     el.append(renderer.domElement);
 
     const scene = new THREE.Scene();
@@ -39,7 +42,8 @@ export default function Stage() {
     const key = new THREE.DirectionalLight(0xfff0e0, 2.6);
     key.position.set(3, 6, 4);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    const shadowSize = el.clientWidth < 900 ? 1024 : 2048;
+    key.shadow.mapSize.set(shadowSize, shadowSize);
     Object.assign(key.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 1, far: 14 });
     key.shadow.bias = -0.0004;
     key.shadow.normalBias = 0.015;
@@ -118,7 +122,8 @@ export default function Stage() {
     resize();
 
     let last = 0;
-    renderer.setAnimationLoop(time => {
+    let alive = true;
+    const tick = time => {
       const dt = Math.min((time - last) / 1000, 0.1);
       last = time;
       const rail = document.querySelector('.rail');
@@ -155,7 +160,10 @@ export default function Stage() {
       camera.updateProjectionMatrix();
       car.userData.ghost(now.ghost);
       renderer.render(scene, camera);
-    });
+    };
+    // compile shaders in the background so the page stays responsive meanwhile
+    const start = () => alive && renderer.setAnimationLoop(tick);
+    renderer.compileAsync(scene, camera).then(start, start);
 
     const down = e => {
       if (e.target.closest('a, button, [popover], img')) return;
@@ -178,6 +186,7 @@ export default function Stage() {
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       observer.disconnect();
+      alive = false;
       renderer.setAnimationLoop(null);
       scene.traverse(o => {
         o.geometry?.dispose();

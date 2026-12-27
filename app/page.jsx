@@ -75,9 +75,9 @@ export default function Home() {
             <h2>In the metal</h2>
           </div>
           <div className="shots">
-            <Image src="/photos/road.jpg" width={1440} height={1800} sizes="(min-width: 900px) 33vw, 100vw" alt="ATV number E11 on a tree-lined road" />
-            <Image src="/photos/campus.jpg" width={1440} height={1800} sizes="(min-width: 900px) 33vw, 50vw" alt="Yellow and black ATV number E42 on campus" />
-            <Image src="/photos/dirt.jpg" width={828} height={828} sizes="(min-width: 900px) 33vw, 50vw" alt="ATV number E23 on a dirt track" />
+            <Image loading="eager" fetchPriority="low" src="/photos/road.jpg" width={1440} height={1800} sizes="(min-width: 900px) 33vw, 100vw" alt="ATV number E11 on a tree-lined road" />
+            <Image loading="eager" fetchPriority="low" src="/photos/campus.jpg" width={1440} height={1800} sizes="(min-width: 900px) 33vw, 50vw" alt="Yellow and black ATV number E42 on campus" />
+            <Image loading="eager" fetchPriority="low" src="/photos/dirt.jpg" width={828} height={828} sizes="(min-width: 900px) 33vw, 50vw" alt="ATV number E23 on a dirt track" />
           </div>
         </section>
       </div>
